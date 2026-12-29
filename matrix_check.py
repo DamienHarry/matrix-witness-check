@@ -68,7 +68,71 @@ def rank(rows, width):
     return i
 
 
-def verify(matrix, report):
+def replay(rows, report):
+    """Verify an elementary row trace without making the solver's pivot choices."""
+    m, width = len(rows), len(rows[0])
+    work = [row.copy() for row in rows]
+    ops = report.get("row_operations")
+    if not isinstance(ops, list) or len(ops) > 2048:
+        raise ValueError("Expected row_operations with at most 2048 steps")
+
+    def index(value):
+        if type(value) is not int or not 0 <= value < m:
+            raise ValueError("Row index must be a zero-based integer in range")
+        return value
+
+    for number, op in enumerate(ops, 1):
+        try:
+            if not isinstance(op, list) or not op or op[0] not in ("swap", "scale", "add"):
+                raise ValueError("Unknown row operation")
+            if len(op) != (4 if op[0] == "add" else 3):
+                raise ValueError("Wrong number of operands")
+            target = index(op[1])
+            if op[0] == "scale":
+                factor = exact(op[2])
+                if not factor:
+                    raise ValueError("Scale factor must be nonzero")
+                work[target] = [value * factor for value in work[target]]
+            else:
+                source = index(op[2])
+                if target == source:
+                    raise ValueError("Use two distinct rows")
+                if op[0] == "swap":
+                    work[target], work[source] = work[source], work[target]
+                else:
+                    factor = exact(op[3])
+                    work[target] = [a + factor*b for a,b in zip(work[target],work[source])]
+            if any(max(v.numerator.bit_length(), v.denominator.bit_length()) > MAX_ROW_BITS
+                   for v in work[target]):
+                raise ValueError("Intermediate fraction exceeds 4096 bits")
+        except (ValueError, ZeroDivisionError) as error:
+            raise ValueError(f"Trace step {number}: {error}") from None
+
+    stated = report.get("reduced_augmented_rows")
+    if not isinstance(stated, list) or len(stated) != m:
+        raise ValueError("Expected reduced_augmented_rows matching the input dimensions")
+    pivots = []
+    for i, (row, claim) in enumerate(zip(work, stated)):
+        for j, (value, saved) in enumerate(zip(row, parse_row(claim, width))):
+            if value != saved:
+                raise ValueError(f"Trace result disagrees at row {i}, column {j} (zero-based)")
+    for i, row in enumerate(work):
+        # Reduce only the coefficient columns. An inconsistent system can
+        # retain arbitrary right-hand sides in a trailing zero-coefficient row.
+        pivot = next((j for j, value in enumerate(row[:-1]) if value), None)
+        if pivot is not None:
+            if len(pivots) != i or (pivots and pivot <= pivots[-1]):
+                raise ValueError("Leading coefficient positions are not in echelon order")
+            if row[pivot] != 1 or any(work[k][pivot] for k in range(m) if k != i):
+                raise ValueError(f"Coefficient column {pivot} is not reduced")
+            pivots.append(pivot)
+    claim = report.get("pivot_columns")
+    if not isinstance(claim, list) or any(type(x) is not int for x in claim) or claim != pivots:
+        raise ValueError("Claimed pivot_columns disagree with the replayed rows")
+    return {"operations": len(ops), "pivot_columns": pivots}
+
+
+def verify(matrix, report, *, trace=False):
     if not isinstance(matrix, list) or not 1 <= len(matrix) <= 32:
         raise ValueError("Expected 1–32 equations")
     if not isinstance(matrix[0], list) or not 2 <= len(matrix[0]) <= 33:
@@ -108,7 +172,10 @@ def verify(matrix, report):
             raise ValueError("A basis direction is not in the kernel")
         if rank(basis, n) != nullity:
             raise ValueError("Basis directions are not independent")
-    return {"verified": True, "status": status, "rank_A": actual_rank}
+    summary = {"verified": True, "status": status, "rank_A": actual_rank}
+    if trace:
+        summary["trace"] = replay(rows, report)
+    return summary
 
 
 def no_duplicate_keys(pairs):
@@ -134,7 +201,7 @@ def read_json(path):
         data = source.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError("Each input JSON file is limited to 256 KiB")
-    return json.loads(data.decode("utf-8"),
+    return json.loads(data.decode("utf-8-sig"),
                       object_pairs_hook=no_duplicate_keys, parse_constant=bad_constant)
 
 
@@ -142,9 +209,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matrix", help="Path to augmented matrix JSON")
     parser.add_argument("report", help="Path to solver report JSON")
+    parser.add_argument("--trace", action="store_true",
+                        help="also replay row operations and check the final rows and coefficient pivots")
     args = parser.parse_args()
     try:
-        summary = verify(read_json(args.matrix), read_json(args.report))
+        summary = verify(read_json(args.matrix), read_json(args.report), trace=args.trace)
     except (OSError, ValueError, ZeroDivisionError, RecursionError) as e:
         parser.exit(1, f"Not verified: {e}\n")
     print(json.dumps(summary))

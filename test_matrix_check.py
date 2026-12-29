@@ -72,5 +72,57 @@ class CheckTest(unittest.TestCase):
                 self.assertIn(message, bad.stderr)
 
 
+
+    def test_trace_mode_is_opt_in_and_checks_pivots_and_final_coordinates(self):
+        matrix = json.loads((ROOT/"examples/matrix.json").read_text())
+        report = json.loads((ROOT/"examples/affine.json").read_text())
+        self.assertEqual(verify(matrix, report, trace=True)["trace"],
+                         {"operations":1,"pivot_columns":[0]})
+        changed = {**report, "row_operations":[["add",1,0,"-3"]]}
+        self.assertTrue(verify(matrix, changed)["verified"])
+        with self.assertRaisesRegex(ValueError, "row 1, column 0"):
+            verify(matrix, changed, trace=True)
+        for pivots in [[True], [1], [], None]:
+            with self.assertRaisesRegex(ValueError, "pivot_columns"):
+                verify(matrix, {**report, "pivot_columns":pivots}, trace=True)
+
+    def test_trace_requires_invertible_steps_and_a_reduced_coefficient_block(self):
+        matrix = [[2,4],[0,0]]
+        base = dict(status="unique", rank_A=1, particular=[2],nullspace=[],pivot_columns=[0],
+                    reduced_augmented_rows=[[1,2],[0,0]],row_operations=[["scale",0,"1/2"]])
+        self.assertTrue(verify(matrix, base, trace=True)["verified"])
+        for op in (["swap",0,0], ["swap",True,1], ["scale",0,0], ["add",1,1,3],
+                   ["scale",2,"-1"], ["add",0,1], ["multiply",0,1], None):
+            with self.assertRaisesRegex(ValueError, "Trace step 1"):
+                verify(matrix, {**base,"row_operations":[op]}, trace=True)
+        with self.assertRaisesRegex(ValueError, "not reduced"):
+            verify(matrix, {**base, "row_operations":[],"reduced_augmented_rows":matrix}, trace=True)
+
+    def test_contradiction_trace_accepts_nonunit_rhs_in_zero_rows(self):
+        matrix = [[0,0,5], [2,4,0], [2,4,0]]
+        report = dict(status="inconsistent",rank_A=1,left_witness=["1/5",0,0],pivot_columns=[0],
+                      row_operations=[["swap",0,1],["scale",0,"1/2"],["add",2,0,-2]],
+                      reduced_augmented_rows=[[1,2,0],[0,0,5],[0,0,0]])
+        self.assertEqual(verify(matrix,report,trace=True)["trace"]["operations"],3)
+
+    def test_trace_limits_work_and_fraction_growth(self):
+        matrix = [[1,1]]
+        base = dict(status="unique", rank_A=1, particular=[1],nullspace=[],pivot_columns=[0],
+                    reduced_augmented_rows=matrix)
+        for ops, message in [([["scale",0,1]]*2049,"2048"), ([["scale",0,2**500]]*9,"4096")]:
+            with self.assertRaisesRegex(ValueError, message):
+                verify(matrix,{**base,"row_operations":ops},trace=True)
+
+    def test_cli_reports_success_and_declines_a_correct_answer_with_bad_work(self):
+        args = [sys.executable, str(ROOT/"matrix_check.py"),str(ROOT/"examples/matrix.json")]
+        for fname, status in [("affine.json",0),("wrong-step.json",1)]:
+            result = subprocess.run(args+[str(ROOT/"examples"/fname),"--trace"],capture_output=True,text=True)
+            self.assertEqual(result.returncode,status)
+            if status:
+                self.assertEqual(result.stdout,"")
+                self.assertIn("row 1, column 0",result.stderr)
+            else:
+                self.assertEqual(json.loads(result.stdout)["trace"]["operations"],1)
+
 if __name__ == "__main__":
     unittest.main()
