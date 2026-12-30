@@ -1,0 +1,346 @@
+<!doctype html>
+<!--
+__LICENSE__
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-__SCRIPT_DIGEST__'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23116357'/%3E%3Cpath d='M12 7H7V29H12M24 7H29V29H24' fill='none' stroke='%23ffffff' stroke-width='3'/%3E%3Cpath d='M13 18l4 4 7-9' stroke='%23f6d990' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<title>Trace review · Matrix Witness Check</title>
+<style>
+:root{--ink:#122e32;--quiet:#466165;--line:#cddcd7;--paper:#f4f6f0;--card:#fff;--green:#116554;--wash:#e3f4ea;--amber:#874312;--alert:#fff0df;--rule:#d3e3dd;--focus:#bd5313;color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft Yahei",sans-serif;color:var(--ink);background:var(--paper);overflow-wrap:anywhere}
+h1,h2,h3,p,ul,li,dl,dd,dt,figure{margin:0}
+button{font:inherit;font-size:14px;font-weight:650;display:inline-flex;gap:.55rem;justify-content:center;align-items:center;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:9px;padding:9px 14px;cursor:pointer;max-width:100%;min-height:42px}
+button:hover{border-color:var(--green);background:var(--wash)}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:4px}
+a{color:var(--green);text-underline-offset:.22em}
+summary{cursor:pointer;font-weight:700;padding:12px 0}
+code,.num{font-family:ui-monospace,Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;letter-spacing:-.03em}
+[hidden]{display:none!important}
+.wrap{width:min(1080px,calc(100% - 84px));margin:auto}
+.bar{background:var(--card);border-bottom:1px solid var(--line)}
+.row,.brand,.tools{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.row{justify-content:space-between}
+.brand{font-weight:760;letter-spacing:-.02em;font-size:17px;gap:10px}
+.bar .row{padding:14px 0;flex-wrap:nowrap}
+.mark{flex-shrink:0;width:35px;height:35px;border-radius:10px;display:grid;place-items:center;background:#106357}
+#language{min-width:72px}
+.head{padding:34px 0 25px;display:grid;grid-template-columns:minmax(0,1.76fr) minmax(225px,1fr);gap:24px;align-items:end}
+.kicker{font-size:12px;font-weight:780;color:var(--green);text-transform:uppercase;letter-spacing:.11em}
+h1{font-size:clamp(32px,4.3vw,48px);line-height:1.1;letter-spacing:-.045em;margin:8px 0 12px}
+html:lang(zh) h1{letter-spacing:-.015em}
+.subtitle{color:var(--quiet);max-width:63ch;line-height:1.55}
+.badges{display:grid;justify-content:end;justify-items:end;gap:8px}
+.badge{display:inline-flex;gap:.5em;align-items:center;font-size:14px;background:var(--wash);color:var(--green);font-weight:720;padding:6px 12px;border-radius:6px}
+.badge.alert{background:var(--alert);color:var(--amber)}
+.badge b{font-size:17px;line-height:1}
+.fact{padding:15px 22px;border:1px solid var(--line);background:var(--card);border-radius:15px;display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
+.fact h2{font-size:17px;letter-spacing:-.01em;margin:2px 0}
+.small,.tools{font-size:14px;color:var(--quiet)}
+.values{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center;text-align:center;min-width:min(260px,42%)}
+.values dt{font-size:13px;color:var(--quiet)}
+.values dd{font-size:23px;font-weight:750}
+#actual{color:var(--amber)}
+#target{color:var(--green)}
+.neq{font-size:24px;color:var(--quiet)}
+.board{min-width:0}.review{display:grid;grid-template-columns:minmax(0,1.07fr) minmax(0,1fr);gap:20px;align-items:start}
+.board{background:#103938;color:#fbfffa;border-radius:18px;padding:26px;box-shadow:0 3px 6px #0a292209}
+.board .kicker{color:#86ebc2}
+.board h2{font-size:clamp(23px,2.5vw,30px);line-height:1.2;letter-spacing:-.025em;margin:12px 0}
+#prompt:focus{outline:none}
+.hint{color:#d1e6de;font-size:15px;line-height:1.55}
+.chip{font-size:12px;font-weight:650;color:#dbf5ec;border-radius:6px;border:1px solid #4b796f;padding:4px 8px}
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:19px 0 12px}
+#choices button{display:block;min-width:0;overflow-wrap:anywhere;color:#123d35;background:#edfff5;border:2px solid transparent;padding:15px 9px;text-align:center;line-height:1.25;border-radius:12px}
+#choices button:hover{background:#ccf8de;border-color:#82e9ad}
+#choices strong{display:block;font-size:32px;margin-bottom:5px}
+#choices span{display:block;font-size:13px;color:#395c57}
+.board button{border-color:#659087;background:transparent;color:#f4fff9}
+.board button:hover{background:#20514e}
+.board button:focus-visible{outline-color:#ffd984}
+.board hr{height:1px;border:0;background:#396562;margin:17px 0}
+#answers{margin-top:15px;font-size:14px;display:grid;gap:4px;color:#d2efe5}
+#walk{margin-top:14px;padding:0 2px;font-size:14px;color:var(--quiet)}
+#walk b{color:var(--ink)}
+#proof{border-radius:12px;background:#1f5048;padding:16px;margin-top:16px}
+#proof code{display:block;font-size:19px;line-height:1.5;color:#fff;margin:5px 0}
+#proof .new{color:#a1ffd1}
+#proof p{font-size:14px;color:#dfefea}
+.cases{min-width:0;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden}
+.cases .row{padding:20px 22px 12px}
+.cases h2{font-size:19px}
+#count{font-size:15px;font-weight:700;color:var(--green);background:var(--wash);padding:3px 9px;border-radius:7px}
+#candidates{list-style:none;padding:0 21px;margin:0;max-height:29rem;overflow:auto}
+#candidates li{border-top:1px solid var(--rule);padding:13px 0;display:grid;grid-template-columns:35px minmax(0,1fr) minmax(0,26%);gap:13px;align-items:center}
+#candidates .no{border-radius:50%;width:34px;height:34px;background:var(--wash);color:var(--green);display:grid;place-items:center;font-size:14px;font-weight:760}
+#candidates b{font-size:15px}
+#candidates .formula{display:block;color:var(--quiet);font-size:14px;line-height:1.65}
+#candidates .fix{font-weight:730;font-size:17px;color:var(--green);text-align:right;max-width:9em}
+#candidates .fix span{font-size:12px;display:block;letter-spacing:0;font-family:system-ui,sans-serif}
+#candidates li.off{color:var(--quiet)}
+#candidates li.off .no{background:var(--paper);color:var(--quiet)}
+#candidates li.off .fix{font-size:13px;font-weight:620;color:var(--quiet)}
+#candidates li.only{border-left:3px solid var(--green);padding-left:9px}
+.cases>p{background:var(--paper);border-top:1px solid var(--line);color:var(--quiet);font-size:13px;padding:13px 21px}
+details{margin:24px 0 8px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0}
+details p{margin:0 0 13px;max-width:86ch;color:var(--quiet)}
+footer{padding:12px 0 38px;font-size:13px;color:var(--quiet)}
+@media(prefers-color-scheme:dark){
+:root{--ink:#e8f4ed;--quiet:#b5cbc6;--paper:#122122;--card:#1b3131;--line:#3c5555;--green:#88eac3;--wash:#174b40;--amber:#ffc596;--alert:#553523;--rule:#35504c;--focus:#ffbb8f;color-scheme:dark}
+.board{background:#103b39;border:1px solid #497271}
+}
+@media(max-width:820px){
+.wrap{width:calc(100% - 48px)}.review,.head{grid-template-columns:minmax(0,1fr)}
+.head{padding-top:25px;gap:15px}.badges{display:flex;justify-content:flex-start;flex-wrap:wrap}
+#candidates{max-height:none}.fact{padding:15px 18px}.board{padding:22px}
+}
+@media(max-width:530px){
+.wrap{width:calc(100% - 28px)}.brand{font-size:15px;gap:8px}.mark{width:31px;height:31px}
+.head{padding:23px 0 17px;gap:12px}.subtitle{font-size:15px}.badge{font-size:13px;padding:6px 8px}
+.bar .row{padding:11px 0;gap:7px}.fact{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin-bottom:13px}.values{gap:9px}
+.review{gap:14px}.board{padding:18px}.board h2{margin-top:10px}.cases .row{padding:16px}
+#choices{gap:9px}#choices strong{font-size:26px}.cases{border-radius:14px}
+#candidates{padding:0 15px}#candidates li{gap:10px;grid-template-columns:30px minmax(0,1fr) minmax(0,26%)}
+#candidates .no{width:30px;height:30px;font-size:12px}#candidates .formula{font-size:13px}#candidates .fix{font-size:15px}.cases>p{padding:13px 15px}
+}
+@media print{
+:root{color-scheme:light;--ink:#111;--quiet:#333;--green:#124638;--paper:#fff;--card:#fff}
+.wrap{width:100%}.review,.head{display:block}.board{margin-bottom:1rem}.board,.board *,#proof *{color:#111!important;background:white!important}.board{border:1px solid #555}
+#candidates{max-height:none}.board button:not(.pick),#language,#walk{display:none}.fact,.board,li{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header class="bar">
+ <div class="wrap row">
+  <div class="brand"><span class="mark"><svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3H3V21H7M17 3H21V21H17" fill="none" stroke="white" stroke-width="2"/><path d="M7 12l4 4 6-8" stroke="#ffdf9a" stroke-width="2" fill="none"/></svg></span>Matrix Witness Check</div>
+  <button id="language" type="button" lang="zh">中文</button>
+ </div>
+</header>
+<main class="wrap">
+ <div class="head">
+   <div><p class="kicker" id="meta"></p><h1 id="title">Which step could be wrong?</h1><p id="sub" class="subtitle"></p></div>
+   <div class="badges"><span class="badge"><b aria-hidden="true">✓</b><span id="answer"></span></span><span class="badge" id="state"></span></div>
+ </div>
+ <section class="fact" id="fact">
+   <div><h2 id="mismatch"></h2><p class="small" id="indices"></p></div>
+   <div class="values"><dl><dt id="asWritten"></dt><dd class="num" id="actual"></dd></dl>
+   <span class="neq" aria-hidden="true">≠</span><dl><dt id="expected"></dt><dd class="num" id="target"></dd></dl></div>
+ </section>
+ <div class="review">
+   <div>
+    <section class="board">
+      <div class="row"><p class="kicker" id="eyebrow"></p><span id="stage" class="chip"></span></div>
+      <h2 tabindex="-1" id="prompt"></h2>
+      <p class="hint" id="hint"></p>
+      <div id="choices"></div>
+      <div id="proof" hidden></div>
+      <button type="button" id="other"></button>
+      <div id="answers"></div>
+      <hr id="rule">
+      <div class="row" id="nav"><button id="undo" type="button"></button><button id="reset" type="button"></button></div>
+    </section>
+    <p id="walk" hidden></p>
+   </div>
+   <section class="cases" id="panel">
+     <div class="row"><h2 id="possible"></h2><span id="count" role="status"></span></div>
+     <ul id="candidates"></ul>
+     <p id="model"></p>
+   </section>
+ </div>
+ <details>
+  <summary id="how"></summary>
+  <p id="why"></p><p id="limit"></p><p id="privacy"></p>
+ </details>
+ <noscript>This interactive worksheet uses JavaScript. You can also review the trace with Python and --diagnose. 请启用 JavaScript 或使用 Python 的 --diagnose 参数。</noscript>
+</main>
+<footer class="wrap row"><span id="local"></span><a id="source" href="https://github.com/DamienHarry/matrix-witness-check" rel="noreferrer noopener" target="_blank">Source and examples ↗</a></footer>
+<script id="data" type="application/json">__TRACE_DATA__</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const data=JSON.parse($("data").textContent);
+const set=(id,value)=>{$(id).textContent=value};
+const el=(tag,text,cls="")=>{
+  const e=document.createElement(tag);
+  e.textContent=text;
+  if(cls)e.className=cls;
+  return e;
+};
+let zh=location.hash==="#zh";
+const t=(en,cn)=>zh?cn:en;
+const steps=[];
+const fmt=a=>String(a).replace(/^-/,"−");
+function operand(value){
+  return value.startsWith("-")?"("+fmt(value)+")":value;
+}
+function coord(r,c){
+  const col=c===data.variables?t("right-hand side","等号右侧"):t("column "+c,"列 "+c);
+  return t("row "+r+", "+col,"行 "+r+"，"+col);
+}
+function operation(c,k){
+  const target="R"+c.target,from="R"+c.source;
+  if(c.operation==="scale")return target+" ← "+fmt(k)+" × "+target;
+  return target+" ← "+target+(k.startsWith("-")?" − ":" + ")+k.replace(/^-/,"")+" × "+from;
+}
+function numeric(c,k,v){
+  const a=operand(c.cell.before),b=operand(c.cell.operand);
+  if(c.operation==="scale")return a+" × "+operand(k)+" = "+fmt(v);
+  return a+(k.startsWith("-")?" − ":" + ")+k.replace(/^-/,"")+" × "+b+" = "+fmt(v);
+}
+function renderProof(c){
+  const box=$("proof");
+  box.hidden=false;
+  const cell=c.cell;
+  box.replaceChildren(
+    el("p",t("One changed cell at ","一处变化的单元格位于 ")+coord(c.target,cell.column)),
+    el("code",numeric(c,c.recorded,cell.observed)),el("p",t("With the proposed multiplier","代入候选倍数")),
+    el("code",numeric(c,c.replacement,cell.fixed),"new"),
+    el("p",t("Apply this change to a copy and check the complete trace again.",
+      "请只修改副本，改完后重新检查整份记录。"))
+  );
+}
+function renderSteps(ids){
+  const list=$("candidates");
+  const total=data.candidates.length;
+  $("panel").hidden=total===0;
+  set("count",t(ids.length+" of "+total+" possible", "可行 "+ids.length+" / "+total));
+  list.replaceChildren();
+  for(const c of data.candidates){
+    const ok=ids.includes(c.step);
+    const row=el("li","",ok?(ids.length===1?"only":""):"off");
+    const label=el("div","");
+    const effect=data.example?"  ·  "+fmt(c.cell.before)+" → "+fmt(c.cell.observed):"";
+    label.append(el("b",t("Step "+c.step,"第 "+c.step+" 步")+effect),
+      el("code",operation(c,c.recorded),"formula"));
+    const change=el("div","","fix");
+    if(ok)change.append(el("span",t("Try factor","候选倍数")),el("code",fmt(c.replacement)));
+    else change.textContent=t("Ruled out","已排除");
+    const number=el("span",ok?String(c.step):"×","no");
+    number.setAttribute("aria-hidden","true");
+    row.append(number,label,change);
+    list.append(row);
+  }
+}
+function add(q,choice){
+  steps.push({q,choice});
+  draw(true);
+}
+function draw(focus=false){
+  const state=steps.length?steps[steps.length-1].choice.next:data.tree;
+  const q=state.question, ids=state.steps;
+  const d=data.difference;
+  document.documentElement.lang=zh?"zh-CN":"en";
+  set("language",t("中文","English"));
+  $("language").lang=zh?"en":"zh-CN";
+  document.title=t("Trace review","行变换核对")+" · Matrix Witness Check";
+  set("meta",t("Trace review · "+data.count+(data.count===1?" step":" steps"),
+    "行变换核对 · 共 "+data.count+" 步"));
+  set("title",data.verified?t("The trace checks out","演算记录通过核对"):t("Which step could be wrong?","哪一步可能造成偏差？"));
+  set("sub",data.verified?t("Replaying the operations reproduces every stated entry and pivot.",
+    "逐步回放后，每个元素和主元位置都与报告一致。"):t("The conclusion checks out. Replaying the written operations gives a different final matrix.",
+    "结论通过核对，但按记录逐步回放，最后得到的矩阵与报告不一致。"));
+  if(data.example)set("sub",t("R0 is x = 2 and R1 is 10x = 20. The answer is correct, but the second row should reduce to zero.",
+    "第 0 行是 x = 2，第 1 行是 10x = 20。答案正确，但化简后第 1 行应当全为零。"));
+  set("answer",t("Conclusion verified","结论正确"));
+  set("state",data.verified?t("Trace verified","记录通过"):t("Trace failed","记录未通过"));
+  $("state").classList.toggle("alert",!data.verified);
+  $("fact").hidden=!d;
+  if(d){
+    set("mismatch",t("First difference in the final matrix · ","最终矩阵首处差异 · ")+coord(d.row,d.column));
+    set("indices",t("Steps start at 1. Rows and columns start at 0.","步骤从 1 开始，行和列从 0 开始。"));
+    set("asWritten",t("Replayed","回放结果"));set("expected",t("Stated","报告所写"));
+    set("actual",fmt(d.replayed));set("target",fmt(d.stated));
+  }
+  set("possible",data.example?t("Recorded steps","原始演算"):t("Possible corrections","可行的改法"));
+  set("model",t("Each option changes one multiplier. Row indices, operation order and the stated result stay fixed.",
+    "仅调整一次行加法或行缩放的倍数，行号、顺序及报告中的最终矩阵保持不变。"));
+  renderSteps(ids);
+  const choices=$("choices");
+  choices.replaceChildren();
+  choices.hidden=!q;
+  $("other").hidden=!q;
+  $("proof").hidden=true;
+  $("proof").replaceChildren();
+  $("stage").hidden=!q;
+  $("nav").hidden=$("rule").hidden=steps.length===0;
+  set("undo",t("← Back one reading","← 撤销上一次读数"));
+  set("reset",t("Start over","重新开始"));
+  set("other",t("I see a different value","我看到其他数值"));
+  set("stage",t("Reading "+(steps.length+1),"第 "+(steps.length+1)+" 次读数"));
+  set("eyebrow",q?t("Check one cell","核对一格"):t("Review result","核对结果"));
+  const log=$("answers");
+  log.hidden=!steps.length;
+  log.replaceChildren();
+  for(const a of steps){
+    const value=a.choice.value===null?t("another value","其他数值"):fmt(a.choice.value);
+    log.append(el("p",t("After step "+a.q.after+" · ","第 "+a.q.after+" 步后 · ")+coord(a.q.row,a.q.column)+" = "+value));
+  }
+  if(q){
+    set("prompt",t("What did you write after step "+q.after+"?","第 "+q.after+" 步后，你写下了什么？"));
+    set("hint",t("Find "+coord(q.row,q.column)+" in your own work. Choose the value you recorded, or stop here if the cell is missing.",
+      "请查看自己的演算纸，找到"+coord(q.row,q.column)+"。选择实际记录的数值。如果没有这格记录，可以停在这里。"));
+    if(data.example){
+      const reading=q.after===2?4:q.after===1?6:2;
+      set("hint",t("Check row 1, column 0. A separate note shows "+reading+" here. Choose that value, then try another reading to compare.",
+        "请看第 1 行第 0 列。一份笔记在这里写的是 "+reading+"，选它看看结果，再试试另一个读数。"));
+    }
+    for(const a of q.choices){
+      const b=el("button","","pick");
+      b.type="button";
+      const n=a.next.steps.length;
+      b.append(el("strong",fmt(a.value),"num"),el("span",t(n+(n===1?" option left":" options left"),"保留 "+n+" 种改法")));
+      b.onclick=()=>add(q,a);
+      choices.append(b);
+    }
+    $("other").onclick=()=>add(q,{value:null,next:{steps:[]}});
+  }else if(data.verified){
+    set("prompt",t("All recorded steps produce the stated result.","按记录回放能得到报告中的结果。"));
+    set("hint",t("Agreement does not imply that this was the only possible calculation.",
+      "其他演算顺序也可能得到同样的结果。"));
+  }else if(ids.length===1){
+    const c=data.candidates.find(x=>x.step===ids[0]);
+    set("prompt",t("Check step "+c.step,"请核对第 "+c.step+" 步"));
+    set("hint",t("Replacing "+fmt(c.recorded)+" with "+fmt(c.replacement)+" fits the available evidence. This is one possible explanation.",
+      "将 "+fmt(c.recorded)+" 换成 "+fmt(c.replacement)+" 可对上现有记录。这是一种可能的解释。"));
+    renderProof(c);
+  }else if(!ids.length){
+    set("prompt",t("No single multiplier fits","没有符合条件的单步改法"));
+    set("hint",t("Check the input, final rows, operation order and any readings. An error in a row index or several changes is outside this check.",
+      "请复核输入、最终矩阵、操作顺序和读数。此处无法判断行号错误或多步同时出错。"));
+  }else{
+    set("prompt",t("Several changes still fit","仍有多种可行的改法"));
+    set("hint",t("The remaining distinguishing entries exceed the input limit. Do not pick a step without more evidence.",
+      "能区分改法的其余数值超出输入范围。请先补充其他依据，避免猜测。"));
+  }
+  $("walk").hidden=!data.example;
+  $("walk").replaceChildren(el("b",t("Read the arrows. ","怎样读箭头。")),
+    document.createTextNode(t("The recorded multipliers take the first number of R1 from 10 to 6, 3, 1 and finally −1. Each proposed change on the original list gets it to 0.",
+      "按原记录演算，第 1 行的第一个数从 10 变成 6、3、1，最后是 −1。每种候选改法都能让它最终变成 0。")));
+  set("how",t("How can one cell narrow the search?","为什么一格就能缩小范围？"));
+  set("why",t("A proposed correction must follow the original steps until the change. After it, the remaining operations are reversible. Starting at the stated final matrix and undoing those operations fixes every later value.",
+    "在需要修改的那一步之前，数值必须与原始回放一致。之后的操作都可逆。从报告所写的最终矩阵倒推，能确定修改之后的每一步。"));
+  set("limit",t("Any one intermediate cell therefore has at most two possible values under this model. The suggested cell minimizes the larger remaining group among readings that fit the input limits. Other types of mistakes can give the same evidence.",
+    "在只改一次倍数的条件下，一格最多只有两个候选值。程序会在输入范围内选取一格，让较大一组中的候选数尽量少。其他类型的错误也可能产生相同的现象。"));
+  set("privacy",t("This worksheet includes numbers from the trace. Check them before sharing. Selections stay in this tab. Reloading clears them.",
+    "页面包含演算中的数值，分享前请核对。选择仅在当前页面有效，重新加载就会清空。"));
+  set("local",t("Local review · Exact fractions","本地核对 · 精确分数"));
+  set("source",t("Source and examples ↗","源码与示例 ↗"));
+  if(focus){
+    $("prompt").focus({preventScroll:true});
+    $("prompt").closest(".board").scrollIntoView({block:"nearest"});
+  }
+}
+$("undo").onclick=()=>{steps.pop();draw(true)};
+$("reset").onclick=()=>{steps.length=0;draw(true)};
+$("language").onclick=()=>{location.hash=zh?"en":"zh"};
+window.addEventListener("hashchange",()=>{zh=location.hash==="#zh";draw()});
+draw();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "status": "unique",
+  "rank_A": 1,
+  "particular": [2],
+  "nullspace": [],
+  "pivot_columns": [0],
+  "reduced_augmented_rows": [
+    [1, 2],
+    [0, 0]
+  ],
+  "row_operations": [
+    ["add", 1, 0, "-4"],
+    ["scale", 1, "1/2"],
+    ["add", 1, 0, "-2"],
+    ["add", 1, 0, "-2"]
+  ]
+}

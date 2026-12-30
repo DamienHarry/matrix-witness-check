@@ -68,54 +68,96 @@ def rank(rows, width):
     return i
 
 
-def replay(rows, report):
-    """Verify an elementary row trace without making the solver's pivot choices."""
-    m, width = len(rows), len(rows[0])
-    work = [row.copy() for row in rows]
-    ops = report.get("row_operations")
-    if not isinstance(ops, list) or len(ops) > 2048:
+def _steps(report, count):
+    """Validate once. Store exact multipliers so both directions use the same steps."""
+    raw = report.get("row_operations")
+    if not isinstance(raw, list) or len(raw) > 2048:
         raise ValueError("Expected row_operations with at most 2048 steps")
 
     def index(value):
-        if type(value) is not int or not 0 <= value < m:
+        if type(value) is not int or not 0 <= value < count:
             raise ValueError("Row index must be a zero-based integer in range")
         return value
 
-    for number, op in enumerate(ops, 1):
+    steps = []
+    for number, op in enumerate(raw, 1):
         try:
             if not isinstance(op, list) or not op or op[0] not in ("swap", "scale", "add"):
                 raise ValueError("Unknown row operation")
-            if len(op) != (4 if op[0] == "add" else 3):
+            kind = op[0]
+            if len(op) != (4 if kind == "add" else 3):
                 raise ValueError("Wrong number of operands")
             target = index(op[1])
-            if op[0] == "scale":
-                factor = exact(op[2])
-                if not factor:
-                    raise ValueError("Scale factor must be nonzero")
-                work[target] = [value * factor for value in work[target]]
-            else:
-                source = index(op[2])
-                if target == source:
-                    raise ValueError("Use two distinct rows")
-                if op[0] == "swap":
-                    work[target], work[source] = work[source], work[target]
-                else:
-                    factor = exact(op[3])
-                    work[target] = [a + factor*b for a,b in zip(work[target],work[source])]
-            if any(max(v.numerator.bit_length(), v.denominator.bit_length()) > MAX_ROW_BITS
-                   for v in work[target]):
-                raise ValueError("Intermediate fraction exceeds 4096 bits")
+            source = None if kind == "scale" else index(op[2])
+            if target == source:
+                raise ValueError("Use two distinct rows")
+            factor = None if kind == "swap" else exact(op[-1])
+            if kind == "scale" and not factor:
+                raise ValueError("Scale factor must be nonzero")
+            steps.append((kind, target, source, factor))
         except (ValueError, ZeroDivisionError) as error:
             raise ValueError(f"Trace step {number}: {error}") from None
+    return steps
 
+
+def _fits(value, bits):
+    return max(value.numerator.bit_length(), value.denominator.bit_length()) <= bits
+
+
+class _TooWide(ValueError):
+    pass
+
+
+def _apply(work, step, inverse=False):
+    """All three operations replace or exchange rows, never edit a shared row in place."""
+    kind, target, source, factor = step
+    if kind == "swap":
+        work[target], work[source] = work[source], work[target]
+        return
+    if kind == "scale":
+        k = 1 / factor if inverse else factor
+        row = [x * k for x in work[target]]
+    else:
+        k = -factor if inverse else factor
+        row = [x + k * y for x, y in zip(work[target], work[source])]
+    if any(not _fits(value, MAX_ROW_BITS) for value in row):
+        raise _TooWide("Intermediate fraction exceeds 4096 bits")
+    work[target] = row
+
+
+def _forward(rows, steps, observations):
+    # If a saved cell disagrees after step i, a single repair has to be at or before i.
+    work = rows.copy()
+    missed = []
+    for i, step in enumerate(steps, 1):
+        try:
+            _apply(work, step)
+        except _TooWide as error:
+            raise ValueError(f"Trace step {i}: {error}") from None
+        for row, col, value in observations.get(i, ()):
+            if work[row][col] != value:
+                missed.append(i)
+    return work, missed
+
+
+def _claimed(rows, report):
     stated = report.get("reduced_augmented_rows")
-    if not isinstance(stated, list) or len(stated) != m:
+    if not isinstance(stated, list) or len(stated) != len(rows):
         raise ValueError("Expected reduced_augmented_rows matching the input dimensions")
-    pivots = []
-    for i, (row, claim) in enumerate(zip(work, stated)):
-        for j, (value, saved) in enumerate(zip(row, parse_row(claim, width))):
+    return [parse_row(row, len(rows[0])) for row in stated]
+
+
+def _first_difference(actual, wanted):
+    for i, (row, claim) in enumerate(zip(actual, wanted)):
+        for j, (value, saved) in enumerate(zip(row, claim)):
             if value != saved:
-                raise ValueError(f"Trace result disagrees at row {i}, column {j} (zero-based)")
+                return {"row": i, "column": j, "replayed": str(value), "stated": str(saved)}
+    return None
+
+
+def _pivots(work, report):
+    pivots = []
+    m = len(work)
     for i, row in enumerate(work):
         # Reduce only the coefficient columns. An inconsistent system can
         # retain arbitrary right-hand sides in a trailing zero-coefficient row.
@@ -129,7 +171,17 @@ def replay(rows, report):
     claim = report.get("pivot_columns")
     if not isinstance(claim, list) or any(type(x) is not int for x in claim) or claim != pivots:
         raise ValueError("Claimed pivot_columns disagree with the replayed rows")
-    return {"operations": len(ops), "pivot_columns": pivots}
+    return pivots
+
+
+def replay(rows, report):
+    """Verify an elementary row trace without making the solver's pivot choices."""
+    steps = _steps(report, len(rows))
+    work, _ = _forward(rows, steps, {})
+    diff = _first_difference(work, _claimed(rows, report))
+    if diff:
+        raise ValueError(f"Trace result disagrees at row {diff['row']}, column {diff['column']} (zero-based)")
+    return {"operations": len(steps), "pivot_columns": _pivots(work, report)}
 
 
 def verify(matrix, report, *, trace=False):
@@ -178,6 +230,146 @@ def verify(matrix, report, *, trace=False):
     return summary
 
 
+def _observations(entries, count, height, width):
+    # Coordinates are checked even if the unedited trace already agrees.
+    if not isinstance(entries, list) or len(entries) > 256:
+        raise ValueError("Use a list of at most 256 observations")
+    grouped, seen = {}, set()
+    for number, item in enumerate(entries, 1):
+        if not isinstance(item, list) or len(item) != 4:
+            raise ValueError(f"Observation {number}: use [after, row, column, value]")
+        after, row, col, value = item
+        if (any(type(x) is not int for x in (after, row, col)) or
+                not 1 <= after <= count or not 0 <= row < height or not 0 <= col < width):
+            raise ValueError(f"Observation {number}: step or cell out of range")
+        key = (after, row, col)
+        if key in seen:
+            raise ValueError(f"Observation {number}: duplicate cell at the same step")
+        seen.add(key)
+        grouped.setdefault(after, []).append((row, col, exact(value)))
+    return grouped
+
+
+def _replacement(before, required, step):
+    """At most one multiplier can turn this target row into the required row."""
+    kind, target, source, factor = step
+    if kind == "swap":
+        return None
+    if kind == "scale":
+        base, change = before[target], required[target]
+    else:
+        base = before[source]
+        change = [b - a for a, b in zip(before[target], required[target])]
+    column = next((i for i, value in enumerate(base) if value), None)
+    if column is None:
+        return None
+    k = change[column] / base[column]
+    if k == factor or (kind == "scale" and not k) or not _fits(k, MAX_BITS):
+        return None
+    if any(x * k != y for x, y in zip(base, change)):
+        return None
+    return {"operation": kind, "target": target, "source": source,
+            "recorded": str(factor), "replacement": str(k)}
+
+
+def _readable_cell(actual, required, different):
+    # Ask about a small value when possible. Either reply must round-trip via exact().
+    best = None
+    for i in different:
+        for j, (a, b) in enumerate(zip(actual[i], required[i])):
+            if a == b or not (_fits(a, MAX_BITS) and _fits(b, MAX_BITS)):
+                continue
+            size = max(a.numerator.bit_length(), a.denominator.bit_length(),
+                       b.numerator.bit_length(), b.denominator.bit_length())
+            if best is None or (size, i, j) < best[:3]:
+                best = (size, i, j, a, b)
+            if size <= 1:
+                return best
+    return best
+
+
+def _question(candidates, cells):
+    """Minimize the larger of the two groups a single cell reading can leave."""
+    ids = [c["step"] for c in candidates]
+    best, k = None, len(ids)
+    for at, (size, row, col, actual, required) in cells:
+        # Boundaries arrive in descending order from the backward pass.
+        while k and ids[k - 1] > at:
+            k -= 1
+        if k == 0 or k == len(ids):
+            continue
+        score = (max(k, len(ids) - k), size, at, row, col)
+        if best is None or score < best[0]:
+            best = (score, at, row, col, k, actual, required)
+    if best is None:
+        return None
+    _, at, row, col, k, actual, required = best
+    return {"after": at, "row": row, "column": col,
+            "choices": [{"value": str(actual), "steps": ids[k:]},
+                        {"value": str(required), "steps": ids[:k]}]}
+
+
+def diagnose(matrix, report, observations=()):
+    """Test every one-multiplier repair with the input, final rows and other steps fixed.
+
+    A repair at j follows the recorded trajectory before j and the unique inverse
+    trajectory from the stated result at and after j. Only the join needs solving.
+    The supplied data is never modified. A possible repair never verifies bad work.
+    """
+    return _analyze(matrix, report, observations)[0]
+
+
+def _analyze(matrix, report, observations=()):
+    """Expose possible checkpoints to the local HTML writer as well as the CLI."""
+    answer = verify(matrix, report)
+    rows = [parse_row(row, len(matrix[0])) for row in matrix]
+    steps = _steps(report, len(rows))
+    seen = _observations([] if observations == () else observations, len(steps), len(rows), len(rows[0]))
+    actual, missed = _forward(rows, steps, seen)
+    required = _claimed(rows, report)
+    pivots = _pivots(required, report)
+    diff = _first_difference(actual, required)
+    correct = diff is None and not missed
+    answer.update(verified=correct, solution_verified=True,
+                  trace={"operations": len(steps), "pivot_columns": pivots,
+                         "first_difference": diff, "observations": len(observations),
+                         "disagreements": len(missed)})
+    candidates, cells = [], []
+    earliest, latest = 1, min(missed, default=len(steps))
+    if diff is not None:
+        for i in range(len(steps), 0, -1):
+            # A value that disagrees with the inverse trajectory forces the edit later.
+            if any(required[r][c] != value for r, c, value in seen.get(i, ())):
+                earliest = max(earliest, i + 1)
+            different = [r for r in range(len(rows)) if actual[r] != required[r]]
+            if i < len(steps):
+                cell = _readable_cell(actual, required, different)
+                if cell is not None:
+                    cells.append((i, cell))
+            step = steps[i - 1]
+            _apply(actual, step, inverse=True)
+            if different == [step[1]]:
+                fix = _replacement(actual, required, step)
+                if fix is not None:
+                    candidates.append({"step": i, **fix})
+            try:
+                _apply(required, step, inverse=True)
+            except _TooWide:
+                # Every earlier change would pass through this out-of-bounds row.
+                break
+
+    remaining = [c for c in reversed(candidates) if earliest <= c["step"] <= latest]
+    if correct:
+        case = "verified"
+    elif not remaining:
+        case = "observations_conflict" if candidates or not diff else "no_single_multiplier"
+    else:
+        case = "single_candidate" if len(remaining) == 1 else "ambiguous"
+    answer["diagnosis"] = {"case": case, "before_observations": len(candidates),
+                           "candidates": remaining, "question": _question(remaining, cells)}
+    return answer, cells
+
+
 def no_duplicate_keys(pairs):
     result = {}
     for key, value in pairs:
@@ -211,12 +403,25 @@ def main():
     parser.add_argument("report", help="Path to solver report JSON")
     parser.add_argument("--trace", action="store_true",
                         help="also replay row operations and check the final rows and coefficient pivots")
+    parser.add_argument("--diagnose", action="store_true",
+                        help="test single multiplier changes and suggest a cell to inspect")
+    parser.add_argument("--observe", metavar="FILE",
+                        help="with --diagnose, supply saved [after, row, column, value] cells as JSON")
     args = parser.parse_args()
+    if args.observe is not None and not args.diagnose:
+        parser.error("--observe requires --diagnose")
     try:
-        summary = verify(read_json(args.matrix), read_json(args.report), trace=args.trace)
+        matrix, report = read_json(args.matrix), read_json(args.report)
+        if args.diagnose:
+            cells = read_json(args.observe) if args.observe is not None else []
+            summary = diagnose(matrix, report, cells)
+        else:
+            summary = verify(matrix, report, trace=args.trace)
     except (OSError, ValueError, ZeroDivisionError, RecursionError) as e:
         parser.exit(1, f"Not verified: {e}\n")
-    print(json.dumps(summary))
+    print(json.dumps(summary, indent=2 if args.diagnose else None))
+    if not summary["verified"]:
+        parser.exit(1)
 
 
 if __name__ == "__main__":
